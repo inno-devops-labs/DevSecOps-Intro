@@ -134,16 +134,25 @@ I ran the same inspection payload (`ls -1 /dev | wc -l; grep ^CapEff /proc/1/sta
 
 The local Kata retry failed while handling devices with `get host path failed` and `No such file or directory (os error 2)`.
 
-I repeated the metadata check on a GitHub-hosted Ubuntu 24.04 x86-64 runner with nerdctl 2.3.1 and the official Kata 4.1.0 Go shim. I ran an ordinary `uname -r` with each runtime before its privileged inspection. [GitHub Actions job log](https://github.com/jakefish18/DevSecOps-Intro/actions/runs/50350767260/job/155327121099)
+I repeated the metadata check on a GitHub-hosted Ubuntu 24.04 x86-64 runner with nerdctl 2.3.1 and the official Kata 4.1.0 Go shim. I ran an ordinary `uname -r` with each runtime before its privileged inspection.
 
-| GitHub Actions x86-64 | runc | Kata 4.1.0, Go shim |
+| GitHub Actions x86-64 | Initial runner (runc / Kata) | Repeat runner (runc / Kata) |
 |---|---|---|
-| Kernel from the ordinary Alpine container | `7.0.0-1018-aws` | `6.18.35` |
-| Privileged entries in `/dev` | 164 | Unavailable |
-| Privileged `CapEff` | `000001ffffffffff` | Unavailable |
-| Privileged command outcome | Exit 0 | Exit 1 during device creation |
+| Kernel from ordinary Alpine | `7.0.0-1018-aws` / `6.18.35` | `7.0.0-1020-azure` / `6.18.35` |
+| Privileged entries in `/dev` | 164 / unavailable | 194 / unavailable |
+| Privileged `CapEff` | `000001ffffffffff` / unavailable | `000001ffffffffff` / unavailable |
+| Privileged command exit code | 0 / 1 | 0 / 1 |
 
-The Kata agent reported `EEXIST: File exists` while creating `/dev/full`. The ordinary Kata control succeeded on this runner. The privileged command never ran, so the guest device count and capability mask remain unmeasured.
+Selected output from the initial job log (UTC):
+
+```text
+2026-12-18T17:35:16.0916797Z 7.0.0-1018-aws
+2026-12-18T17:35:21.9189986Z 164
+2026-12-18T17:35:21.9193580Z CapEff:	000001ffffffffff
+2026-12-18T17:35:23.2396322Z 6.18.35
+```
+
+On the initial runner Kata reported `EEXIST: File exists` while creating `/dev/full`. On the repeat runner it reported `Conflicting resource updates for host_major=259 host_minor=1`. Both ordinary Kata containers started successfully. Both privileged launches stopped before Alpine could report devices or capabilities. The startup, storage and memory measurements in Task 2 were collected separately on Colima. [Repeat job log](https://github.com/jakefish18/DevSecOps-Intro/actions/runs/50353457756/job/155336492293) · [Workflow used for the repeat](https://github.com/jakefish18/DevSecOps-Intro/blob/3e1b909cf3050e8c05e21deb7839c6e4b09c9714/.github/workflows/lab12-runtime-check.yml)
 
 ### What the checks establish
 
