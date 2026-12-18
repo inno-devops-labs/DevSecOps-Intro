@@ -3,7 +3,7 @@
 **Git identity:** `shnupel <ufamail.com2@gmail.com>`  
 **Branch:** `feature/lab12`
 
-I ran the lab on an Ubuntu 24.04 arm64 VM with `/dev/kvm` exposed through nested virtualization (host kernel `6.8.0-40-generic`), using Kata Containers `4.1.0`, containerd `1.7.20`, `nerdctl 2.4.4`, and `runc 1.1.13`. The arm64 Kata installer linked the dragonball runtime-rs config; I used the QEMU runtime-rs config instead. Because the nested VM made the guest boot slower than the default agent connection window, I raised `reconnect_timeout_ms` to `60000` and `dial_timeout_ms` to `100`, and set `internetworking_model = "none"` because the lab commands do not need container networking and runtime-rs failed to hotplug a NIC on the arm64 `pci-bridge`.
+I ran the lab on an Ubuntu 24.04 arm64 (with rosseta) VM (macos parallels desktop VM) with `/dev/kvm` exposed through nested virtualization (host kernel `6.8.0-40-generic`), using Kata Containers `4.1.0`, containerd `1.7.20`, `nerdctl 2.4.4`, and `runc 1.1.13`. The arm64 Kata installer linked the dragonball runtime-rs config; I used the QEMU runtime-rs config instead. Because the nested VM made the guest boot slow, I raised `reconnect_timeout_ms` to `60000` and `dial_timeout_ms` to `100`, and set `internetworking_model = "none"` because the lab commands do not need container networking and runtime-rs failed to hotplug a NIC on the arm64 `pci-bridge`.
 
 ## Task 1
 
