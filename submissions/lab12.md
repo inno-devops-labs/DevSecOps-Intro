@@ -94,16 +94,59 @@ For a service that stays up for days and serves traffic after readiness succeeds
 
 ## Bonus
 
-### What the VM boundary covers
+### A read-only directory on the Linux host
 
-I repeated the device-count and PID 1 capability checks with privileged mode enabled and no host directory mounted.
+I put one marker file in a temporary directory on the Colima Linux host. Each runtime started an ordinary Alpine container with the directory mounted at `/evidence:ro`. I checked the mount flags inside the container and hashed the file on the host before and after each run.
 
-| Privileged inspection | runc | Kata |
+```bash
+# Root Bash shell in the Colima VM, with the same lab12 namespace as Task 1
+fixture=$(mktemp -d)
+printf 'lab12-read-only-fixture\n' > "$fixture/marker"
+chmod 755 "$fixture"
+chmod 444 "$fixture/marker"
+for rt in runc kata; do
+  sha256sum < "$fixture/marker"
+  nerdctl --namespace lab12 run --rm --net none --runtime "io.containerd.$rt.v2" \
+    -v "$fixture:/evidence:ro" alpine:3.20 sh -ec '
+      sha256sum /evidence/marker
+      awk '\''$5=="/evidence" {print "mount options:", $6; if ($6 ~ /(^|,)ro(,|$)/) ok=1} END {exit !ok}'\'' /proc/self/mountinfo'
+  sha256sum < "$fixture/marker"
+done
+```
+
+| Observed on Colima | runc | Kata |
 |---|---|---|
-| Entries in `/dev` | 192 | Container creation failed |
+| Mount options for `/evidence` (mountinfo field 6) | `ro,relatime` | `ro,relatime` |
+| Container SHA-256 matched the host before launch | Yes | Yes |
+| Host SHA-256 after exit matched the initial value | Yes | Yes |
+
+All six digests were `afd53b13e835257ba8682021c00353ed7f5f23e1c1fc2bb51ab7985c74b7cb5a`. Both runtimes exposed the file for reading and reported a read-only mount. This check made no write attempt.
+
+### Privileged device and capability inspection
+
+I ran the same inspection payload (`ls -1 /dev | wc -l; grep ^CapEff /proc/1/status`) in privileged mode, with no user-supplied host mounts.
+
+| Colima ARM64 | runc | Kata 4.1.0, Rust shim |
+|---|---|---|
+| Entries in `/dev` | 192 | Unavailable |
 | `CapEff` | `000001ffffffffff` | Unavailable |
-| Command outcome | Exit 0 | Exit 1 during device setup |
+| Command outcome | Exit 0 | Exit 1 before Alpine started |
 
-The Kata shim reported `get host path failed` followed by `No such file or directory (os error 2)` while handling devices. Alpine never reached the inspection command. On runc the higher device count and wider capability mask apply against the shared Linux host kernel. With Kata the guest kernel handles the workload, and any host resources deliberately passed into the sandbox remain part of its access.
+The local Kata retry failed while handling devices with `get host path failed` and `No such file or directory (os error 2)`.
 
-**Scope of the result.** The inspection did not exercise the host-file overwrite from the lab specification. A failed privileged launch does not establish that Kata would prevent a write to an explicitly shared, writable host directory.
+I repeated the metadata check on a GitHub-hosted Ubuntu 24.04 x86-64 runner with nerdctl 2.3.1 and the official Kata 4.1.0 Go shim. I ran an ordinary `uname -r` with each runtime before its privileged inspection. [GitHub Actions job log](https://github.com/jakefish18/DevSecOps-Intro/actions/runs/50350767260/job/155327121099)
+
+| GitHub Actions x86-64 | runc | Kata 4.1.0, Go shim |
+|---|---|---|
+| Kernel from the ordinary Alpine container | `7.0.0-1018-aws` | `6.18.35` |
+| Privileged entries in `/dev` | 164 | Unavailable |
+| Privileged `CapEff` | `000001ffffffffff` | Unavailable |
+| Privileged command outcome | Exit 0 | Exit 1 during device creation |
+
+The Kata agent reported `EEXIST: File exists` while creating `/dev/full`. The ordinary Kata control succeeded on this runner. The privileged command never ran, so the guest device count and capability mask remain unmeasured.
+
+### What the checks establish
+
+A privileged runc workload exercises its capabilities against the Linux host kernel. Kata adds a guest kernel, so capabilities inside a running sandbox apply to the guest and to the devices and files exposed to it. Mount permissions still matter on either runtime: an explicitly writable shared directory can let a workload change host data through that share.
+
+The read-only inspection and the device counts cover different configurations. The privileged host-file overwrite requested in §12.4–12.5 was not run, so there is no before-and-after result for that criterion.
