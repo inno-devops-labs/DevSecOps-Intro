@@ -1,0 +1,103 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: juice-shop
+  namespace: juice-shop
+  labels:
+    app: juice-shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: juice-shop
+  template:
+    metadata:
+      labels:
+        app: juice-shop
+    spec:
+      serviceAccountName: juice-shop-sa
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: seed-writable-dirs
+          image: bkimminich/juice-shop@sha256:fd58bdc9745416afce8184ee0666278a436574633ea7880365153a63bfd418b0
+          command:
+            - /nodejs/bin/node
+            - -e
+            - |
+              const fs = require('fs');
+              fs.cpSync('/juice-shop/data', '/seed-data', { recursive: true });
+              fs.cpSync('/juice-shop/ftp', '/seed-ftp', { recursive: true });
+              fs.cpSync('/juice-shop/frontend/dist/frontend', '/seed-frontend', { recursive: true });
+              fs.cpSync('/juice-shop/.well-known', '/seed-wellknown', { recursive: true });
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: data-vol
+              mountPath: /seed-data
+            - name: ftp-vol
+              mountPath: /seed-ftp
+            - name: frontend-vol
+              mountPath: /seed-frontend
+            - name: wellknown-vol
+              mountPath: /seed-wellknown
+      containers:
+        - name: juice-shop
+          image: bkimminich/juice-shop@sha256:fd58bdc9745416afce8184ee0666278a436574633ea7880365153a63bfd418b0
+          ports:
+            - containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: "200m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          volumeMounts:
+            - name: data-vol
+              mountPath: /juice-shop/data
+            - name: ftp-vol
+              mountPath: /juice-shop/ftp
+            - name: frontend-vol
+              mountPath: /juice-shop/frontend/dist/frontend
+            - name: logs-vol
+              mountPath: /juice-shop/logs
+            - name: wellknown-vol
+              mountPath: /juice-shop/.well-known
+            - name: tmp-vol
+              mountPath: /tmp
+      volumes:
+        - name: data-vol
+          emptyDir: {}
+        - name: ftp-vol
+          emptyDir: {}
+        - name: frontend-vol
+          emptyDir: {}
+        - name: logs-vol
+          emptyDir: {}
+        - name: wellknown-vol
+          emptyDir: {}
+        - name: tmp-vol
+          emptyDir: {}
